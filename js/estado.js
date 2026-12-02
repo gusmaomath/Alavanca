@@ -14,6 +14,8 @@
     memoria.alteracoes = memoria.alteracoes || {};
     memoria.criadas = memoria.criadas || [];
     memoria.metas = memoria.metas || {};
+    memoria.checkins = memoria.checkins || {};
+    memoria.okrs = memoria.okrs || [];
     return memoria;
   }
 
@@ -31,6 +33,13 @@
     { id: 'check', nome: 'Check', verbo: 'Medir', descricao: 'Comparar com o controle' },
     { id: 'act', nome: 'Act', verbo: 'Agir', descricao: 'Escalar, ajustar ou encerrar' },
   ];
+
+  /* check-ins de exemplo do catálogo */
+  const CHECKINS_BASE = {
+    'T4-O1-KR1': [{ data: '2026-11-13', confianca: 'media', texto: 'Piso de ROA da Alta Renda ajuda, mas o mix de outubro puxou para Tesouro.' }],
+    'T4-O2-KR1': [{ data: '2026-11-13', confianca: 'baixa', texto: 'Institucional resgatou forte em outubro. Renovação ativa ainda rodando na Alta Renda.' }],
+    'T4-O3-KR2': [{ data: '2026-11-13', confianca: 'media', texto: 'Nenhuma iniciativa mira esse KR ainda. Avaliar campanha de primeira LCA.' }],
+  };
 
   const DECISOES = {
     escalar: 'Escalar',
@@ -89,14 +98,34 @@
       gravar();
     },
 
+    checkins(krId) {
+      return [...(CHECKINS_BASE[krId] || []), ...(ler().checkins[krId] || [])];
+    },
+
+    registrarCheckin(krId, checkin) {
+      const s = ler();
+      s.checkins[krId] = [...(s.checkins[krId] || []), { data: A.dados.DATA_BASE, ...checkin }];
+      gravar();
+    },
+
+    okrsCriados() {
+      return ler().okrs;
+    },
+
+    criarOkr(okr) {
+      ler().okrs.push(okr);
+      gravar();
+    },
+
     restaurar() {
-      memoria = { alteracoes: {}, criadas: [], metas: {} };
+      memoria = { alteracoes: {}, criadas: [], metas: {}, checkins: {}, okrs: [] };
       gravar();
     },
 
     temAlteracoes() {
       const s = ler();
-      return s.criadas.length > 0 || Object.keys(s.alteracoes).length > 0 || Object.values(s.metas).some((m) => Object.keys(m).length);
+      return s.criadas.length > 0 || s.okrs.length > 0 || Object.keys(s.alteracoes).length > 0 || Object.keys(s.checkins).length > 0
+        || Object.values(s.metas).some((m) => Object.keys(m).length);
     },
   };
 })(window.Alavanca);

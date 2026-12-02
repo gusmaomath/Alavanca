@@ -2,7 +2,7 @@
 (function (A) {
   'use strict';
   const U = A.util, C = A.comp;
-  const KPIS = ['receita', 'captacao', 'custodia', 'clientes'];
+  const KPIS = ['receita', 'captacao', 'roa', 'custodia', 'clientes'];
   let metricaAtual = 'receita';
 
   function meses() {
@@ -28,17 +28,33 @@
     const s = serieMensal(id);
     const atual = s[s.length - 1];
     const mes = U.MESES_LONGOS[+atual.ym.slice(5) - 1];
-    const rotulo = { receita: `Receita em ${mes}`, captacao: `Captação líquida em ${mes}`, custodia: `Custódia no fim de ${mes}`, clientes: `Clientes ativos no fim de ${mes}` }[id];
+    const rotulo = { receita: `Receita em ${mes}`, captacao: `Captação líquida em ${mes}`, roa: `ROA em ${mes}`, custodia: `Custódia no fim de ${mes}`, clientes: `Clientes ativos no fim de ${mes}` }[id];
     const bateu = atual.valor >= atual.meta;
     const desvio = met.tipo === 'saldo'
       ? `${atual.valor - atual.meta >= 0 ? '+' : ''}${met.formato(atual.valor - atual.meta)} vs meta`
       : `${U.pct(atual.valor / atual.meta - 1)} vs meta`;
-    return `<a class="kpi" href="#/${id === 'receita' || id === 'captacao' ? 'metas' : 'custodia'}">
+    return `<a class="kpi" href="#/${id === 'custodia' || id === 'clientes' ? 'custodia' : 'metas'}">
       <span class="rotulo">${U.esc(rotulo)}</span>
       <strong class="numero">${U.esc(met.formato(atual.valor))}</strong>
       <span class="nota ${bateu ? 'ganho' : 'perda'}">${U.esc(desvio)} de ${U.esc(met.formato(atual.meta))}</span>
       <span class="kpi-spark ${bateu ? 'ganho' : 'perda'}">${A.graficos.sparkline(s.map((x) => x.valor))}</span>
     </a>`;
+  }
+
+  function resumoOkr() {
+    const O = A.okr;
+    const triId = Object.keys(O.TRIMESTRES).find((k) => { const e = O.decorrido(O.TRIMESTRES[k]); return e > 0 && e < 1; });
+    if (!triId) return '';
+    const tri = O.TRIMESTRES[triId];
+    const objs = O.lista().filter((o) => o.trimestre === triId).map((o) => ({ o, krs: o.krs.map((k) => O.avaliar(k, o)) }));
+    return `<section class="painel-bloco">
+      <div class="bloco-topo"><h2>OKRs do ${U.esc(tri.nome)}</h2><a class="botao-link" href="#/okrs">Abrir OKRs</a></div>
+      <p class="explica topo0">${U.pct(O.decorrido(tri), 0, false)} do trimestre decorrido. Cada traço é um resultado-chave, na cor do ritmo.</p>
+      <ul class="okr-resumo">${objs.map(({ o, krs }) => `<li>
+        <a href="#/okrs"><b>${U.esc(o.titulo)}</b><span>${U.esc(o.dono)}</span></a>
+        <span class="okr-krs">${krs.map((k) => `<span class="okr-kr ${O.STATUS[k.status].classe.replace('v-', 'b-')}" title="${U.esc(`${k.id}: ${k.texto}, ${O.STATUS[k.status].texto}`)}" style="--p:${Math.max(0.04, Math.min(1, k.progresso || 0))}"><span class="sr">${U.esc(`${k.texto}: ${O.STATUS[k.status].texto}`)}</span></span>`).join('')}</span>
+      </li>`).join('')}</ul>
+    </section>`;
   }
 
   A.views.painel = {
@@ -60,7 +76,9 @@
         <a class="botao" href="#/nova">Nova iniciativa</a>
       </header>
 
-      <section class="faixa-numeros" aria-label="Metas do mês">${KPIS.map(tile).join('')}</section>
+      <section class="faixa-numeros cinco" aria-label="Metas do mês">${KPIS.map(tile).join('')}</section>
+
+      ${resumoOkr()}
 
       <section class="painel-bloco">
         <div class="bloco-topo">

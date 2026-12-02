@@ -575,3 +575,98 @@ fieldset { border: 0; padding: 0; margin: 0; }
   .barras-h a { grid-template-columns: 48px 1fr 88px; }
   .abas button { padding: 6px 9px; }
 }
+
+/* =========================================================
+   v3: ROA como alavanca e OKRs
+   ========================================================= */
+.faixa-numeros.cinco { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.faixa-numeros.cinco .numero { font-size: 26px; }
+.fato-largo { grid-column: 1 / -1; border-left: 0 !important; }
+.kr-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; text-decoration: none; padding: 3px 0; }
+.kr-chip b { font-size: 12.5px; color: var(--tinta-2); }
+.kr-chip:hover { text-decoration: underline; }
+.leitura-alavanca { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 14.5px; }
+.coluna-chips { flex-direction: column; align-items: flex-start; }
+.coluna-chips .chip span b { font-size: 12px; margin-right: 4px; }
+
+/* barras de progresso dos KRs */
+.b-ganho { background: var(--ganho); }
+.b-alerta { background: #d9a417; }
+.b-perda { background: var(--perda); }
+.b-neutro { background: var(--linha-forte); }
+.okr-barra { position: relative; height: 10px; background: #e3e9ee; border-radius: 5px; margin: 6px 0 4px; }
+.okr-barra.vazia { background: repeating-linear-gradient(135deg, #e3e9ee 0 5px, #edf1f4 5px 10px); }
+.okr-preenchido { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
+.okr-esperado { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px solid var(--tinta); }
+.okr-esperado::after { content: ''; position: absolute; top: -4px; left: -5px; border: 4px solid transparent; border-top-color: var(--tinta); }
+.leg-esperado { width: 0; height: 14px; border-left: 2px solid var(--tinta); display: inline-block; }
+
+.objetivo { background: var(--branco); border: 1px solid var(--linha); border-radius: 8px; margin-bottom: 18px; overflow: hidden; }
+.objetivo > header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; padding: 18px 22px 14px; border-bottom: 1px solid var(--linha); background: #f7f9fb; }
+.objetivo h2 { font-size: 22px; }
+.obj-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--tinta-2); margin-top: 4px; align-items: center; }
+.obj-progresso { text-align: right; display: grid; }
+.obj-progresso strong { font-size: 28px; font-stretch: 80%; font-variation-settings: 'wdth' 80; line-height: 1; }
+.obj-progresso span { font-size: 12px; color: var(--tinta-2); }
+.krs { list-style: none; margin: 0; padding: 0; }
+.kr { padding: 14px 22px; border-top: 1px solid var(--linha); }
+.kr:first-child { border-top: 0; }
+.kr-topo { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.kr-titulo { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: baseline; }
+.kr-titulo small { grid-column: 2; color: var(--tinta-2); font-size: 12.5px; }
+.kr-id { font-size: 12px; font-weight: 700; color: var(--tinta-2); background: var(--neutro-fundo); padding: 1px 6px; border-radius: 4px; }
+.kr-numeros { display: flex; justify-content: space-between; margin-top: 8px; font-size: 14px; }
+.kr-pct { font-weight: 700; }
+.kr-rodape { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; font-size: 13px; margin-top: 4px; align-items: center; }
+.sem-ini { color: #8a6500; font-weight: 600; }
+.checkin { font-size: 13px; color: var(--tinta-2); margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.checkin time { font-size: 12px; }
+.conf { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 4px; }
+.conf-alta { background: var(--ganho-fundo); color: var(--ganho); }
+.conf-media { background: #fff1c7; color: #7a5a00; }
+.conf-baixa { background: var(--perda-fundo); color: var(--perda); }
+.checkin-form { margin-top: 8px; font-size: 13.5px; }
+.checkin-form summary { cursor: pointer; color: var(--tinta-2); text-decoration: underline; text-underline-offset: 3px; width: fit-content; }
+.checkin-form form { margin-top: 8px; display: grid; gap: 8px; max-width: 620px; }
+.conf-opcoes { display: flex; gap: 6px; flex-wrap: wrap; }
+.novo-okr > summary { cursor: pointer; list-style: none; }
+.novo-okr > summary::-webkit-details-marker { display: none; }
+.novo-okr > summary h2::after { content: ' +'; color: var(--tinta-3); }
+.novo-okr[open] > summary h2::after { content: ' −'; }
+.kr-novo { border-top: 1px solid var(--linha); margin-top: 14px; padding-top: 4px; }
+
+/* resumo de OKRs no painel */
+.okr-resumo { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.okr-resumo li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 40%); gap: 16px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
+.okr-resumo li:first-child { border-top: 0; }
+.okr-resumo a { text-decoration: none; display: grid; }
+.okr-resumo a span { font-size: 12.5px; color: var(--tinta-2); }
+.okr-resumo a:hover b { text-decoration: underline; }
+.okr-krs { display: flex; gap: 6px; }
+.okr-kr { flex: 1; height: 10px; border-radius: 5px; background: #e3e9ee; position: relative; overflow: hidden; }
+.okr-kr::before { content: ''; position: absolute; inset: 0; width: calc(var(--p) * 100%); background: inherit; }
+.okr-kr.b-ganho, .okr-kr.b-alerta, .okr-kr.b-perda, .okr-kr.b-neutro { background: #e3e9ee; }
+.okr-kr.b-ganho::before { background: var(--ganho); }
+.okr-kr.b-alerta::before { background: #d9a417; }
+.okr-kr.b-perda::before { background: var(--perda); }
+.okr-kr.b-neutro::before { background: var(--linha-forte); }
+
+@media (max-width: 1180px) {
+  .faixa-numeros.cinco { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .faixa-numeros.cinco > .kpi:nth-child(4) { border-left: 0; }
+  .faixa-numeros.cinco > .kpi:nth-child(n+4) { border-top: 1px solid var(--linha); }
+}
+@media (max-width: 860px) {
+  .faixa-numeros.cinco { grid-template-columns: 1fr 1fr; }
+  .faixa-numeros.cinco > .kpi { border-left: 0 !important; border-top: 1px solid var(--linha); }
+  .okr-resumo li { grid-template-columns: 1fr; gap: 6px; }
+  .objetivo > header { flex-direction: column; }
+  .obj-progresso { text-align: left; }
+}
+@media (max-width: 520px) {
+  .faixa-numeros.cinco { grid-template-columns: 1fr; }
+  .kr-topo { flex-direction: column; }
+  .kr, .objetivo > header { padding-left: 14px; padding-right: 14px; }
+}
+
+.fatos > div:not(:last-child) { border-bottom: 1px solid var(--linha) !important; }

@@ -9,6 +9,7 @@
     { padrao: /^\/iniciativas$/, view: 'iniciativas', menu: 'iniciativas' },
     { padrao: /^\/iniciativa\/(?<id>INI-\d+)$/, view: 'ficha', menu: 'iniciativas' },
     { padrao: /^\/nova$/, view: 'nova', menu: 'iniciativas' },
+    { padrao: /^\/okrs$/, view: 'okrs', menu: 'okrs' },
     { padrao: /^\/custodia$/, view: 'custodia', menu: 'custodia' },
     { padrao: /^\/metas$/, view: 'metas', menu: 'metas' },
     { padrao: /^\/aprendizados$/, view: 'aprendizados', menu: 'aprendizados' },

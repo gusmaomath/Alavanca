@@ -10,6 +10,63 @@
     return A.metricas.get(ini.kpi).tipo === 'saldo' ? `${U.pct(ini.efeitoMinimo, 0)} da custódia na janela` : U.pct(ini.efeitoMinimo, 0);
   };
 
+  function fmtParametro(p, v) {
+    if (v == null || v === '') return null;
+    if (p.unidade === 'R$') return U.brlCompacto(+v);
+    if (p.unidade === '%') return `${U.num(+v)}%`;
+    return `${+v > 0 && p.id === 'delta' ? '+' : ''}${U.num(+v)} ${p.unidade}`;
+  }
+
+  function parametrosTexto(ini) {
+    const defs = A.dados.PARAMETROS[ini.alavanca] || [];
+    const partes = defs.map((p) => { const v = fmtParametro(p, ini.parametros?.[p.id]); return v ? `${U.esc(p.nome)}: <b>${U.esc(v)}</b>` : null; }).filter(Boolean);
+    return partes.length ? partes.join('<br>') : 'Nenhum';
+  }
+
+  function krsTexto(ini) {
+    const krs = A.okr.todosKrs().filter((k) => (ini.krs || []).includes(k.id));
+    if (!krs.length) return '<span class="vazio">Não ligada a nenhum resultado-chave.</span> <a class="botao-link" href="#/okrs">Ver OKRs</a>';
+    return krs.map((k) => {
+      const a = A.okr.avaliar(k, k.objetivo);
+      const st = A.okr.STATUS[a.status];
+      return `<a href="#/okrs" class="kr-chip"><b>${U.esc(k.id)}</b> ${U.esc(k.texto)} <span class="veredito ${st.classe}">${st.texto}</span></a>`;
+    }).join('');
+  }
+
+  /* leituras específicas da alavanca: ROA alvo e retorno da campanha */
+  function leituraAlavanca(ini) {
+    const out = [];
+    const par = ini.parametros || {};
+    if (par.alvo != null && ini.alavanca === 'roa') {
+      const r = I.did(ini, 'roa');
+      if (r.status === 'ok') {
+        const ok = r.medias.mT1 >= par.alvo;
+        out.push(`<li><b>ROA do escopo na janela:</b> ${U.num(r.medias.mT1, 1)} bps, contra alvo de ${U.num(par.alvo, 1)} bps e ${U.num(r.medias.mT0, 1)} bps antes. <span class="veredito ${ok ? 'v-ganho' : 'v-alerta'}">${ok ? 'Alvo alcançado' : 'Abaixo do alvo'}</span></li>`);
+      }
+    }
+    if (par.piso != null) {
+      const ops = A.dados.ops.filter((o) => o.data >= ini.inicio && o.data <= ini.fim && I.casa(o, ini.escopo));
+      if (ops.length) {
+        const abaixo = ops.filter((o) => o.spread < par.piso).length;
+        out.push(`<li><b>Aderência ao piso de ${U.num(par.piso)} bps:</b> ${U.pct(1 - abaixo / ops.length, 1, false)} das ${U.num(ops.length)} boletas do escopo ficaram no piso ou acima.</li>`);
+      }
+    }
+    if (par.custo) {
+      const r = I.did(ini, 'receita');
+      if (r.status === 'ok') {
+        const roi = r.incremental / par.custo;
+        out.push(`<li><b>Retorno da campanha:</b> ${U.brlCompacto(r.incremental)} de receita incremental para ${U.brlCompacto(par.custo)} de custo, ${U.num(roi, 2)} real de receita por real investido. <span class="veredito ${roi >= 1 ? 'v-ganho' : 'v-alerta'}">${roi >= 1 ? 'Se pagou' : 'Não se pagou na janela'}</span></li>`);
+      }
+    }
+    if (par.delta != null && ini.alavanca === 'spread') {
+      const v = I.did(ini, 'volume'), r = I.did(ini, 'roa');
+      if (v.status === 'ok' && r.status === 'ok' && r.efeito < 0) {
+        out.push(`<li><b>Elasticidade estimada:</b> o ROA do escopo variou ${U.pct(r.efeito)} e o volume ${U.pct(v.efeito)} contra o controle: ${U.num(v.efeito / Math.abs(r.efeito), 1)}% de volume para cada 1% de margem cedida.</li>`);
+      }
+    }
+    return out.length ? `<div class="painel-bloco"><div class="bloco-topo"><h3>Leitura da alavanca</h3></div><ul class="leitura-alavanca">${out.join('')}</ul></div>` : '';
+  }
+
   function blocoPlan(ini, gate, todas) {
     const p = I.poder(ini);
     sugestoes = ini.etapa === 'plan' ? I.sugerirControle(ini, todas) : [];
@@ -108,6 +165,8 @@
         <p class="resultado-detalhe">${C.veredito(r)} <span>${C.pctIC(r)}</span> <span>${U.esc(metaTxt)}</span>
           ${rompidos.length ? `<span class="perda">Proteção rompida: ${U.esc(rompidos.map((g) => A.metricas.get(g.metrica).nome).join(', '))}.</span>` : gs.length ? '<span>Métricas de proteção dentro do limite.</span>' : ''}</p>
       </div>
+
+      ${leituraAlavanca(ini)}
 
       <div class="painel-bloco">
         <div class="bloco-topo"><h3>Scorecard</h3></div>
@@ -222,6 +281,8 @@
           <div><dt>Efeito mínimo</dt><dd>${U.esc(fmtMinimo(ini))}</dd></div>
           <div><dt>Responsável</dt><dd>${U.esc(ini.responsavel || 'Não definido')}</dd></div>
           <div><dt>Origem no SWOT</dt><dd>${origem ? `<a href="#/swot">${origem.id}</a> ${U.esc(origem.texto)}` : 'Nenhuma'}</dd></div>
+          <div class="fato-largo"><dt>Parâmetros da alavanca</dt><dd>${parametrosTexto(ini)}</dd></div>
+          <div class="fato-largo"><dt>Resultados-chave</dt><dd>${krsTexto(ini)}</dd></div>
         </dl>
       </header>
       ${C.stepper(ini.etapa)}

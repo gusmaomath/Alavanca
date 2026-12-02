@@ -32,11 +32,13 @@ window.Alavanca = window.Alavanca || {};
 
     pct(v, casas = 1, sinal = true) {
       if (!isFinite(v)) return '—';
+      if (Math.abs(v * 100) < 0.5 * Math.pow(10, -casas)) v = 0;
       const txt = (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
       return (sinal && v > 0 ? '+' : '') + menos(txt) + '%';
     },
 
     num(v, casas = 0) {
+      if (Math.abs(v) < 0.5 * Math.pow(10, -casas)) v = 0;
       return menos(v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }));
     },
 

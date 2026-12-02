@@ -49,6 +49,8 @@
       efeitoMinimo: isFinite(min) ? min / 100 : null,
       guardrails: guardrails.filter((g) => g.metrica !== fd.get('kpi')),
       responsavel: (fd.get('responsavel') || '').trim(),
+      krs: fd.getAll('krs'),
+      parametros: Object.fromEntries((A.dados.PARAMETROS[fd.get('alavanca')] || []).map((p) => [p.id, num(fd.get(`p.${p.id}`))]).filter(([, v]) => isFinite(v))),
       origem: fd.get('origem') || '',
       etapa: 'plan',
       execucao: [],
@@ -59,6 +61,8 @@
     titulo: 'Nova iniciativa',
     render(params) {
       const origem = params.origem || '';
+      const krPre = params.kr || '';
+      const krs = A.okr.todosKrs().filter((k) => A.okr.decorrido(A.okr.TRIMESTRES[k.objetivo.trimestre]) < 1);
       return `
       <nav class="trilha"><a href="#/iniciativas">Iniciativas</a></nav>
       <header class="cabecalho"><div>
@@ -80,6 +84,8 @@
               <select id="f-kpi" name="kpi">${A.metricas.LISTA.map((m) => `<option value="${m.id}" ${m.id === 'receita' ? 'selected' : ''}>${m.nome}</option>`).join('')}</select></div>
           </div>
 
+          <div id="parametros"></div>
+
           ${grupoRecorte('escopo', 'Escopo tratado', 'Onde a ação vai acontecer. Deixe uma dimensão em branco para incluir tudo. Custódia, resgates e clientes não têm prazo, então o filtro de prazo vale só para boletas.')}
           ${grupoRecorte('controle', 'Grupo de controle', 'Um recorte parecido que não recebe a ação. Ex.: mesmo produto em outro segmento ou canal.',
             '<div class="acoes"><button type="button" class="botao secundario" data-acao="sugerir">Sugerir controle pelo histórico</button></div><div id="sugestoes" aria-live="polite"></div>')}
@@ -97,6 +103,12 @@
               <label class="chip"><input type="checkbox" name="g.${m.id}" value="1"><span>${U.esc(m.nome)}</span></label>
               ${m.tipo === 'saldo' ? '<span class="ajuda">não pode piorar</span>' : `<label class="limite">queda máxima <input name="gq.${m.id}" inputmode="decimal" value="10" aria-label="Queda máxima de ${U.esc(m.nome)} em %"> %</label>`}
             </div>`).join('')}</div>
+          </fieldset>
+
+          <fieldset class="recorte-form">
+            <legend>Resultados-chave (OKR)</legend>
+            <p class="explica">A que resultado-chave do trimestre esta iniciativa responde. O efeito medido dela aparece no OKR.</p>
+            <div class="chips coluna-chips">${krs.map((k) => `<label class="chip"><input type="checkbox" name="krs" value="${k.id}" ${k.id === krPre ? 'checked' : ''}><span><b>${k.id}</b> ${U.esc(k.texto)}</span></label>`).join('') || '<span class="vazio">Nenhum OKR aberto.</span>'}</div>
           </fieldset>
 
           <div class="linha-campos">
@@ -124,6 +136,24 @@
     montar(raiz) {
       const form = raiz.querySelector('#form-nova');
       const id = A.estado.proximoId();
+      let protecaoTocada = false;
+
+      const desenharParametros = () => {
+        const defs = A.dados.PARAMETROS[form.alavanca.value] || [];
+        raiz.querySelector('#parametros').innerHTML = defs.length ? `<div class="linha-campos">${defs.map((p) => `<div>
+          <label for="p-${p.id}">${U.esc(p.nome)} (${p.unidade})</label>
+          <input id="p-${p.id}" name="p.${p.id}" inputmode="decimal" placeholder="${p.unidade === 'bps' ? 'Ex.: 45' : p.unidade === 'R$' ? 'Ex.: 150000' : 'Ex.: 80'}">
+        </div>`).join('')}</div>` : '';
+      };
+      form.alavanca.addEventListener('change', () => {
+        desenharParametros();
+        /* alavanca de ROA: ROA vira a métrica principal e o volume entra como proteção */
+        if (form.alavanca.value === 'roa') {
+          form.kpi.value = 'roa';
+          if (!protecaoTocada) form.querySelector('input[name="g.volume"]').checked = true;
+        }
+      });
+      form.querySelectorAll('input[name^="g."]').forEach((el) => el.addEventListener('change', () => { protecaoTocada = true; }));
 
       const atualizar = () => {
         const ini = ler(form, id);

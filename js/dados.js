@@ -55,7 +55,23 @@
     oferta: 'Produto ou oferta',
     precificacao: 'Precificação',
     retencao: 'Retenção e renovação',
+    roa: 'ROA (margem e mix)',
     outro: 'Outra',
+  };
+
+  /* parâmetros que descrevem cada alavanca; ficam registrados na iniciativa e aparecem no Check */
+  const PARAMETROS = {
+    spread: [{ id: 'delta', nome: 'Variação de spread', unidade: 'bps' }],
+    precificacao: [{ id: 'delta', nome: 'Variação de spread', unidade: 'bps' }],
+    roa: [
+      { id: 'piso', nome: 'Piso de ROA por boleta', unidade: 'bps' },
+      { id: 'alvo', nome: 'ROA alvo do recorte', unidade: 'bps' },
+    ],
+    campanha: [{ id: 'custo', nome: 'Custo da campanha', unidade: 'R$' }],
+    meta: [{ id: 'meta', nome: 'Meta por assessor no mês', unidade: 'R$' }],
+    retencao: [{ id: 'cobertura', nome: 'Vencimentos contatados', unidade: '%' }],
+    oferta: [],
+    outro: [],
   };
 
   /* ---------- catálogo inicial de iniciativas ---------- */
@@ -68,6 +84,7 @@
       escopo: { produtos: ['CDB'], prazos: [2], segmentos: ['Alta Renda'], canais: [] },
       controle: { produtos: ['CDB'], prazos: [2], segmentos: ['Varejo'], canais: [] },
       inicio: '2026-03-02', fim: '2026-04-30', efeitoMinimo: 0.05,
+      parametros: { delta: -10 }, krs: [],
       guardrails: [{ metrica: 'roa', queda: 0.3 }, { metrica: 'clientes', queda: 0.03 }],
       efeitoPlantado: { volume: 0.7, spreadBps: -10 },
       execucao: [
@@ -86,6 +103,7 @@
       escopo: { produtos: ['LCA'], prazos: [], segmentos: ['Varejo'], canais: ['App'] },
       controle: { produtos: ['LCA'], prazos: [], segmentos: ['Varejo'], canais: ['Assessor'] },
       inicio: '2026-09-01', fim: '2026-10-31', efeitoMinimo: 0.1,
+      parametros: { custo: 180000 }, krs: ['T4-O3-KR1'],
       guardrails: [{ metrica: 'roa', queda: 0.1 }, { metrica: 'captacao', queda: 0 }],
       efeitoPlantado: { volume: 0.45, spreadBps: 0 },
       canibalizacaoPlantada: { escopo: { produtos: ['CDB'], prazos: [], segmentos: ['Varejo'], canais: ['App'] }, fracao: 0.14 },
@@ -104,6 +122,7 @@
       escopo: { produtos: ['DEB', 'CRA', 'CRI'], prazos: [], segmentos: ['Private'], canais: ['Assessor'] },
       controle: { produtos: ['DEB', 'CRA', 'CRI'], prazos: [], segmentos: ['Private'], canais: ['Mesa'] },
       inicio: '2026-11-03', fim: '2026-12-18', efeitoMinimo: 0.08,
+      parametros: { meta: 3000000 }, krs: ['T4-O1-KR1', 'T4-O1-KR2'],
       guardrails: [{ metrica: 'roa', queda: 0.1 }],
       efeitoPlantado: { volume: 0.15, spreadBps: 0 },
       execucao: [
@@ -119,6 +138,7 @@
       escopo: { produtos: ['CRA'], prazos: [], segmentos: ['Alta Renda'], canais: ['Assessor'] },
       controle: { produtos: ['CRA'], prazos: [], segmentos: ['Alta Renda'], canais: ['App'] },
       inicio: '2026-06-01', fim: '2026-07-31', efeitoMinimo: 0.1,
+      parametros: {}, krs: ['T3-O1-KR2'],
       guardrails: [],
       efeitoPlantado: null,
       execucao: [
@@ -128,6 +148,24 @@
       decisao: { tipo: 'encerrar', data: '2026-08-07', texto: 'Sem efeito distinguível do controle. A pauta não muda o comportamento sem um gatilho de oferta. Encerrada e registrada como aprendizado.' },
     },
     {
+      id: 'INI-08',
+      titulo: 'Piso de ROA de 45 bps em CDB e LCA na Alta Renda via assessor',
+      etapa: 'act', alavanca: 'roa', kpi: 'roa', origem: 'W2', responsavel: 'Ana Ribeiro',
+      hipotese: 'Se os assessores de Alta Renda não puderem fechar CDB e LCA abaixo de 45 bps de ROA, o ROA desses produtos sobe pelo menos 8% e o volume cai menos de 15%.',
+      escopo: { produtos: ['CDB', 'LCA'], prazos: [], segmentos: ['Alta Renda'], canais: ['Assessor'] },
+      controle: { produtos: ['CDB', 'LCA'], prazos: [], segmentos: ['Alta Renda'], canais: ['App'] },
+      inicio: '2026-06-01', fim: '2026-07-31', efeitoMinimo: 0.08,
+      parametros: { piso: 45, alvo: 52 }, krs: ['T3-O1-KR1'],
+      guardrails: [{ metrica: 'volume', queda: 0.15 }, { metrica: 'receita', queda: 0.05 }],
+      efeitoPlantado: { volume: -0.06, spreadPiso: 45 },
+      execucao: [
+        { data: '2026-05-27', texto: 'Piso de 45 bps aprovado pelo comitê e configurado na boleta dos assessores.' },
+        { data: '2026-06-01', texto: 'Piso ativo para CDB e LCA de Alta Renda fechados por assessor.' },
+        { data: '2026-07-31', texto: 'Janela encerrada.' },
+      ],
+      decisao: { tipo: 'escalar', data: '2026-08-10', texto: 'ROA subiu acima do mínimo com perda de volume dentro do limite. Piso mantido e estendido ao Private.' },
+    },
+    {
       id: 'INI-07',
       titulo: 'Renovação ativa de vencimentos na Alta Renda',
       etapa: 'check', alavanca: 'retencao', kpi: 'captacao', origem: 'O3', responsavel: 'Carla Mendes',
@@ -135,6 +173,7 @@
       escopo: { produtos: [], prazos: [], segmentos: ['Alta Renda'], canais: ['Assessor'] },
       controle: { produtos: [], prazos: [], segmentos: ['Alta Renda'], canais: ['App'] },
       inicio: '2026-08-03', fim: '2026-10-23', efeitoMinimo: 0.08,
+      parametros: { cobertura: 85 }, krs: ['T3-O2-KR1', 'T4-O2-KR1'],
       guardrails: [{ metrica: 'receita', queda: 0.1 }, { metrica: 'roa', queda: 0.1 }],
       efeitoPlantado: null,
       efeitoResgate: 0.55,
@@ -152,6 +191,7 @@
       escopo: { produtos: ['TPF', 'CDB'], prazos: [], segmentos: ['Institucional'], canais: ['Mesa'] },
       controle: null,
       inicio: '2027-01-11', fim: '2027-03-31', efeitoMinimo: null,
+      parametros: {}, krs: [],
       guardrails: [],
       efeitoPlantado: null,
       execucao: [],
@@ -164,6 +204,7 @@
       escopo: { produtos: ['LCI'], prazos: [1], segmentos: ['Varejo'], canais: [] },
       controle: { produtos: ['LCI'], prazos: [1], segmentos: ['Alta Renda'], canais: [] },
       inicio: '2027-01-11', fim: '2027-03-19', efeitoMinimo: 0.08,
+      parametros: { delta: 5 }, krs: [],
       guardrails: [{ metrica: 'volume', queda: 0.08 }, { metrica: 'clientes', queda: 0.02 }],
       efeitoPlantado: null,
       execucao: [],
@@ -355,6 +396,7 @@
             const can = ini.canibalizacaoPlantada;
             if (can && casa(base, can.escopo) && rnd() < can.fracao) descartar = true;
             const ef = ini.efeitoPlantado;
+            if (ef && ef.volume < 0 && casa(base, ini.escopo) && rnd() < -ef.volume) descartar = true;
             if (ef && ef.volume > 0 && casa(base, ini.escopo)) {
               let extra = Math.floor(ef.volume) + (rnd() < ef.volume % 1 ? 1 : 0);
               while (extra-- > 0) lote.push(novaOp(data, cliente, produto, prazo));
@@ -367,6 +409,9 @@
               const ef = ini.efeitoPlantado;
               if (ef && ef.spreadBps && data >= ini.inicio && data <= ini.fim && casa(op, ini.escopo)) {
                 op.spread = Math.max(3, op.spread + ef.spreadBps);
+              }
+              if (ef && ef.spreadPiso && data >= ini.inicio && data <= ini.fim && casa(op, ini.escopo)) {
+                op.spread = Math.max(op.spread, ef.spreadPiso + Math.round(rnd() * 4));
               }
             }
             op.receita = Math.round((op.volume * op.spread) / 10000);
@@ -438,7 +483,8 @@
     const receitaBase = U.media(base, (ym) => M.mensal('receita', null, ym));
     const custJan = M.mensal('custodia', null, '2026-01');
     const cliJan = M.mensal('clientes', null, '2026-01');
-    const metas = { receita: {}, captacao: {}, custodia: {}, clientes: {} };
+    const metas = { receita: {}, captacao: {}, custodia: {}, clientes: {}, roa: {} };
+    const roaBase = U.media(base, (ym) => M.mensal('roa', null, ym));
     meses.forEach((ym, i) => {
       const m = i + 1;
       const sazonal = m === 1 ? 0.85 : m === 7 ? 0.93 : m === 12 ? 0.9 : 1;
@@ -446,12 +492,13 @@
       metas.captacao[ym] = arred(custJan * 0.01 * (m <= 2 ? 0.4 : 1), 1e6);
       metas.custodia[ym] = arred(custJan * Math.pow(1.011, i), 1e7);
       metas.clientes[ym] = arred(cliJan * Math.pow(1.004, i), 10);
+      metas.roa[ym] = Math.round(roaBase * (1 + 0.004 * i) * 10) / 10;
     });
     return metas;
   }
 
   A.dados = {
-    INICIO, DATA_BASE, PRODUTOS, SEGMENTOS, CANAIS, PRAZOS, ALAVANCAS,
+    INICIO, DATA_BASE, PRODUTOS, SEGMENTOS, CANAIS, PRAZOS, ALAVANCAS, PARAMETROS,
     iniciativasBase: INICIATIVAS,
     swot: SWOT,
     taxaCliente,

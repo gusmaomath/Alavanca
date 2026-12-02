@@ -399,6 +399,7 @@
     itens.push({ id: 'poder', nivel: 'recomendado', ok: !!(p && p.suficiente),
       texto: p ? (p.suficiente ? `Janela detecta o efeito mínimo (MDE ${fmtMde(p)})` : `Janela curta para o efeito mínimo (MDE ${fmtMde(p)}${p.necessarias ? `; precisa de ${p.necessarias} semanas` : ''})`) : 'Janela com poder para detectar o efeito mínimo' });
     itens.push({ id: 'guardrails', nivel: 'recomendado', ok: (ini.guardrails || []).length > 0, texto: 'Pelo menos uma métrica de proteção' });
+    itens.push({ id: 'kr', nivel: 'recomendado', ok: (ini.krs || []).length > 0, texto: 'Ligada a um resultado-chave (OKR)' });
     const obrig = itens.filter((i) => i.nivel === 'obrigatorio');
     return { itens, ok: obrig.every((i) => i.ok), feitos: obrig.filter((i) => i.ok).length, total: obrig.length };
   }

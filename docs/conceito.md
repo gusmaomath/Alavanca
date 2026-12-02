@@ -114,6 +114,34 @@ Acima das iniciativas, o painel acompanha o programa: impacto medido somado (só
 ### 9. Metas mensais
 Cada uma das métricas de negócio (receita, captação líquida, custódia, clientes ativos) tem meta mensal editável. A tela de metas mostra realizado, diferença e quanto do resultado veio de iniciativas com efeito comprovado: o efeito medido de cada iniciativa positiva, dividido pelas semanas da janela.
 
+### 10. ROA como alavanca
+ROA é métrica e alavanca ao mesmo tempo. Uma iniciativa de ROA declara piso por boleta e ROA alvo; a plataforma põe o volume como proteção, mede a aderência ao piso e compara o ROA do escopo com o alvo. Na tela de metas, a variação mensal do ROA da mesa é separada em efeito mix (migração entre produtos) e efeito margem (spread dentro de cada produto), o que distingue "vendemos mais Tesouro" de "cedemos taxa".
+
+Toda alavanca tem parâmetros próprios registrados na iniciativa:
+
+| Alavanca | Parâmetros | Leitura extra no Check |
+|---|---|---|
+| Flexibilização de spread | Variação de spread (bps) | Elasticidade do volume à margem |
+| ROA (margem e mix) | Piso por boleta, ROA alvo (bps) | ROA contra alvo, aderência ao piso |
+| Campanha | Custo (R$) | Receita incremental por real investido |
+| Meta comercial | Meta por assessor (R$) | — |
+| Retenção e renovação | Vencimentos contatados (%) | — |
+
+## OKRs
+
+O PDCA cuida de cada iniciativa; os OKRs dizem para onde a mesa quer ir no trimestre e se as iniciativas estão levando até lá.
+
+- **Objetivo:** frase qualitativa, com dono e ligação aos itens do SWOT que o motivam.
+- **Resultado-chave:** métrica do registro, recorte e alvo. Os de fluxo e captação **acumulam** no trimestre; os de ROA, custódia e clientes **elevam** um nível a partir do fim do trimestre anterior.
+- **Ritmo:** progresso dividido pela fração do trimestre decorrida. A partir de 95% está no ritmo, de 75% a 95% em atenção, abaixo disso fora do ritmo.
+- **Iniciativas ligadas:** cada iniciativa declara a que KRs responde. O efeito medido dela (só os positivos comprovados, na parte da janela dentro do trimestre) aparece no KR.
+- **KR sem iniciativa:** destacado como lacuna de alinhamento.
+- **Check-in:** o dono registra confiança (alta, média, baixa) e o que mudou.
+
+A cadeia completa fica: **SWOT → objetivo → resultado-chave → iniciativa (PDCA) → leitura contra controle → aprendizado**, que realimenta o próximo SWOT.
+
+Um KR pode não ser atingido mesmo com iniciativas positivas, como no exemplo do piso de ROA: a iniciativa subiu o ROA do canal assessor, mas o KR olha a Alta Renda inteira. É o tipo de descompasso que a plataforma precisa mostrar.
+
 ## Modelo de dados (para a versão de produção)
 
 ```
@@ -128,6 +156,12 @@ swot_item         id, ciclo_id, quadrante, texto, metrica_sql, valor_calculado
 iniciativa        id, titulo, hipotese, alavanca, metrica_principal, inicio, fim, efeito_minimo,
                   responsavel_id, origem_swot_item_id, etapa
 protecao          iniciativa_id, metrica, queda_maxima
+parametro         iniciativa_id, chave, valor, unidade
+objetivo          id, trimestre, titulo, dono_id
+objetivo_swot     objetivo_id, swot_item_id
+resultado_chave   id, objetivo_id, texto, metrica, modo (acumular | elevar), recorte_json, alvo
+iniciativa_kr     iniciativa_id, resultado_chave_id
+checkin           id, resultado_chave_id, data, confianca, texto, autor_id
 recorte           iniciativa_id, papel (escopo | controle), dimensao, valor
 execucao_evento   id, iniciativa_id, data, texto, autor_id
 leitura           id, iniciativa_id, metodo, calculada_em, efeito, ic_inf, ic_sup, incremental, payload_json
@@ -170,7 +204,7 @@ Ficaram para depois: redução de variância com dados do período anterior (CUP
 
 **Software de melhoria contínua** (KaiNexus e similares). Organizam o ciclo PDCA, captam ideias e registram o impacto financeiro de cada melhoria. Trouxemos o quadro PDCA com portões entre etapas, o registro do que foi executado e a ligação entre melhoria e resultado. A diferença: aqui o impacto é medido contra um controle, não declarado por quem fez a melhoria.
 
-**Execução de estratégia e OKR** (Cascade, Quantive, WorkBoard). Ligam objetivos, metas e as iniciativas que os entregam, com métricas vindas de fontes de dados. Trouxemos as metas mensais ligadas às bases e a visão de quanto do resultado veio de iniciativas.
+**Execução de estratégia e OKR** (Cascade, Quantive, WorkBoard). Ligam objetivos, metas e as iniciativas que os entregam, com métricas vindas de fontes de dados. Trouxemos os OKRs com KRs calculados direto nas bases, a ligação entre KR e iniciativa, os check-ins de confiança, as metas mensais e a visão de quanto do resultado veio de iniciativas. A diferença: aqui a contribuição de cada iniciativa ao KR é medida contra um controle, não estimada pelo dono.
 
 **Painéis de gestão de patrimônio** (Salesforce Financial Services Cloud, Tableau, FactSet). Acompanham custódia, captação líquida e clientes ativos por segmento e assessor, e separam crescimento por captação de crescimento por mercado. Trouxemos a ponte da custódia e as métricas de captação e clientes como alvos de iniciativa.
 
