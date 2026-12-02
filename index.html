@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alavanca</title>
+  <meta name="description" content="Gestão de iniciativas de receita para mesas de renda fixa, com PDCA, SWOT e medição de impacto contra grupo de controle.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230F2A3D'/%3E%3Cpath d='M5 25 C10 24 13 14 27 8' fill='none' stroke='%23F5D547' stroke-width='3.2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='19.5' r='2.6' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/alavanca.css">
+</head>
+<body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <div class="app">
+    <aside class="lateral-app">
+      <a class="logo" href="#/painel" aria-label="Alavanca, ir para o painel">
+        <svg viewBox="0 0 40 28" width="40" height="28" aria-hidden="true">
+          <path d="M2 25 C10 24 15 12 38 4" fill="none" stroke="#F5D547" stroke-width="3.4" stroke-linecap="round"/>
+          <circle cx="13" cy="18.6" r="3.2" fill="#FFFFFF"/>
+        </svg>
+        <span>alavanca</span>
+      </a>
+      <p class="logo-sub">Mesa de renda fixa</p>
+      <nav aria-label="Principal">
+        <ul class="menu">
+          <li><a href="#/painel" data-menu="painel">Painel</a></li>
+          <li><a href="#/iniciativas" data-menu="iniciativas">Iniciativas</a></li>
+          <li><a href="#/swot" data-menu="swot">SWOT</a></li>
+          <li><a href="#/fluxo" data-menu="fluxo">Base de fluxo</a></li>
+        </ul>
+      </nav>
+      <div class="lateral-rodape">
+        <p>MVP com dados fictícios gerados no navegador. Nenhum dado real.</p>
+        <button id="restaurar" class="botao-link claro" hidden>Restaurar demonstração</button>
+      </div>
+    </aside>
+    <main id="conteudo" tabindex="-1"></main>
+  </div>
+  <div id="aviso" class="aviso-flutuante" role="status" aria-live="polite"></div>
+
+  <script src="js/util.js"></script>
+  <script src="js/impacto.js"></script>
+  <script src="js/dados.js"></script>
+  <script src="js/estado.js"></script>
+  <script src="js/graficos.js"></script>
+  <script src="js/componentes.js"></script>
+  <script src="js/views/painel.js"></script>
+  <script src="js/views/iniciativas.js"></script>
+  <script src="js/views/ficha.js"></script>
+  <script src="js/views/swot.js"></script>
+  <script src="js/views/fluxo.js"></script>
+  <script src="js/views/nova.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
