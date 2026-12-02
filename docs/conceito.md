@@ -14,13 +14,29 @@ A receita de renda fixa se mexe sozinha. Selic e curva de juros, calendário de 
 |---|---|---|
 | Hipótese | Se fizermos X, Y muda Z% | Spread −10 bps no CDB de 2 anos para Alta Renda aumenta a receita do produto em 5% |
 | Alavanca | O tipo de ação | Flexibilização de spread, campanha, meta comercial, oferta, precificação |
-| KPI | O que define sucesso | Receita, volume, ROA, clientes ativos |
+| Métrica principal | O que define sucesso | Receita, volume, ROA, captação líquida, custódia, clientes ativos |
+| Métricas de proteção | O que não pode piorar, com limite de queda | ROA não cai mais de 30%; captação não piora |
 | Escopo | Recorte da base de fluxo que recebe a ação | CDB; 2 anos; Alta Renda |
 | Controle | Recorte parecido que **não** recebe a ação | CDB; 2 anos; Varejo |
 | Janela | Início e fim | 2 de março a 30 de abril |
 | Efeito mínimo | Quanto precisa dar para valer a pena | +5% |
 
-Escopo e controle são definidos pelas mesmas dimensões da base de fluxo (produto, prazo, segmento, canal). Por isso a plataforma consegue marcar cada boleta como "escopo da INI-01" ou "controle da INI-01" e medir sozinha.
+Escopo e controle são definidos pelas mesmas dimensões das bases (produto, prazo, segmento, canal). Por isso a plataforma consegue marcar cada boleta como "escopo da INI-01" ou "controle da INI-01" e medir sozinha.
+
+## As bases e as métricas
+
+A mesa olha quatro bases, e toda métrica sai delas:
+
+| Base | Conteúdo | Métricas |
+|---|---|---|
+| Fluxo | Boletas de aplicação | Receita, volume aplicado, ROA |
+| Resgates | Resgates antecipados e vencimentos | Captação líquida = aplicações − resgates |
+| Custódia | Posição de cada cliente, com rendimento | Custódia em renda fixa |
+| Clientes | Saldo por cliente no fim do período | Clientes ativos (saldo em RF > 0) |
+
+A variação da custódia tem duas partes: **captação líquida** (dinheiro novo, que depende da mesa) e **rendimento** (que depende do mercado). Separar as duas é o primeiro passo para não confundir mercado com resultado comercial, a mesma lógica da leitura de impacto.
+
+Captação líquida pode ser negativa, então não dá para medir em variação percentual. Ela é medida em **% da custódia do recorte** antes do início, somada na janela: "+8% da custódia" quer dizer que entrou, a mais do que o controle indicava, o equivalente a 8% do que o recorte tinha em carteira.
 
 ## Onde entram PDCA e SWOT
 
@@ -75,15 +91,43 @@ A tabela por produto do perímetro mostra se outros produtos caíram enquanto o 
 ### 4. Conflitos de recorte
 Duas iniciativas no mesmo recorte e no mesmo período contaminam a medição uma da outra. A plataforma bloqueia a execução quando o escopo ou o controle de uma iniciativa cruza o de outra ativa.
 
+### 5. Scorecard e métricas de proteção
+O Check mostra todas as métricas do recorte, não só a principal, cada uma com efeito, intervalo de 95% desenhado em torno do zero e situação. As métricas de proteção têm um limite de queda: dentro do limite, atenção (passou do limite sem certeza estatística) ou limite rompido. Uma proteção rompida faz o Act sugerir "ajustar" mesmo com a métrica principal positiva.
+
+### 6. Poder estatístico e sugestão de controle
+No Plan, o histórico de até 26 semanas do escopo e do controle dá o **menor efeito detectável (MDE)** na janela planejada, para 80% de chance de detectar com 95% de confiança. Se o MDE for maior que o efeito mínimo, a plataforma diz quantas semanas seriam necessárias. É um item recomendado do checklist: não bloqueia, mas deixa claro quando o teste não vai conseguir responder à pergunta.
+
+A sugestão de controle testa recortes com o mesmo produto em outro segmento, canal ou prazo e ordena pelo MDE que dariam. Trocar o produto fica de fora: no mesmo público, outro produto costuma ser substituto e sofre canibalização.
+
+### 7. Saúde da leitura e leitura parcial
+Antes de confiar no número, quatro verificações:
+- **Teste placebo:** aplica o mesmo cálculo dentro do período anterior ao início. Se já houvesse "efeito" ali, o controle não acompanhava o escopo.
+- **Poder:** a janela tinha tamanho para detectar o efeito mínimo?
+- **Volume:** boletas por semana suficientes no escopo e no controle.
+- **Conflitos:** nenhuma outra iniciativa no mesmo recorte.
+
+Enquanto a janela não fecha, a leitura aparece como **parcial**: a estimativa é mostrada, mas nenhum resultado é declarado. Olhar o resultado várias vezes e parar quando ele parece bom aumenta muito a chance de um falso positivo.
+
+### 8. Programa e aprendizados
+Acima das iniciativas, o painel acompanha o programa: impacto medido somado (só efeitos positivos comprovados), taxa de acerto das leituras finais e efeito de cada iniciativa. A tela de aprendizados é uma base pesquisável do que já foi testado, com resultado, decisão e taxa de sucesso por alavanca, para não repetir testes que já falharam.
+
+### 9. Metas mensais
+Cada uma das métricas de negócio (receita, captação líquida, custódia, clientes ativos) tem meta mensal editável. A tela de metas mostra realizado, diferença e quanto do resultado veio de iniciativas com efeito comprovado: o efeito medido de cada iniciativa positiva, dividido pelas semanas da janela.
+
 ## Modelo de dados (para a versão de produção)
 
 ```
+cliente           id, segmento, canal_principal, assessor_id, data_entrada
 operacao          id, data, produto, indexador, prazo, emissor, cliente_id, segmento, assessor_id,
                   canal, volume, taxa_cliente, taxa_casa, spread_bps, receita
+resgate           id, data, cliente_id, produto, segmento, canal, valor, tipo (vencimento | antecipado)
+posicao           data_ref, cliente_id, produto, saldo, rendimento_mes
+meta              metrica, mes, valor, autor_id, atualizada_em
 swot_ciclo        id, trimestre, status
 swot_item         id, ciclo_id, quadrante, texto, metrica_sql, valor_calculado
-iniciativa        id, titulo, hipotese, alavanca, kpi, inicio, fim, efeito_minimo, responsavel_id,
-                  origem_swot_item_id, etapa
+iniciativa        id, titulo, hipotese, alavanca, metrica_principal, inicio, fim, efeito_minimo,
+                  responsavel_id, origem_swot_item_id, etapa
+protecao          iniciativa_id, metrica, queda_maxima
 recorte           iniciativa_id, papel (escopo | controle), dimensao, valor
 execucao_evento   id, iniciativa_id, data, texto, autor_id
 leitura           id, iniciativa_id, metodo, calculada_em, efeito, ic_inf, ic_sup, incremental, payload_json
@@ -92,9 +136,12 @@ decisao           id, iniciativa_id, tipo, texto, data, autor_id
 
 `leitura` guarda cada medição com a data em que foi calculada, para auditoria: se a base for reprocessada, as leituras antigas continuam rastreáveis.
 
+`posicao` é a foto da custódia por cliente e produto. Clientes ativos e custódia saem dela; captação líquida sai de `operacao` e `resgate`.
+
 ## Perguntas que a plataforma responde
 
-- Quanto da receita deste ano veio de iniciativas, e quanto do mercado?
+- Quanto da receita e da captação deste ano veio de iniciativas, e quanto do mercado?
+- Quanto a custódia cresceu por captação e quanto por rendimento?
 - Quais alavancas funcionam para cada segmento?
 - Qual é a elasticidade do volume ao spread no CDB de Alta Renda?
 - O que já testamos para o Varejo e não funcionou?
@@ -105,4 +152,37 @@ decisao           id, iniciativa_id, tipo, texto, data, autor_id
 - **Controle bom é metade do trabalho.** Se o controle também for afetado (o assessor oferece a promoção para todo mundo), o efeito fica subestimado.
 - **Janela curta engana.** Duas semanas de dados quase sempre dão "sem efeito claro"; a plataforma mostra a leitura como parcial até o fim da janela.
 - **Regressão à média:** iniciativas lançadas depois de um mês ruim parecem funcionar. O controle reduz o problema, mas não elimina.
+- **Métricas de estoque têm memória.** Custódia e clientes ativos de uma semana dependem da anterior, o que deixa o intervalo do bootstrap mais estreito do que deveria. Leia esses efeitos com mais cautela que os de fluxo.
+- **Muitas métricas, mais falsos positivos.** Com seis métricas no scorecard, é provável que alguma "dê positivo" por acaso. A decisão deve se apoiar na métrica principal declarada no Plan.
 - **Regulatório:** flexibilização de spread e campanhas passam por suitability, melhor execução e regras de transparência de remuneração. Testes de preço devem ser validados com compliance antes do Plan virar Do.
+
+## O que o mercado já faz, e o que trouxemos
+
+Não há uma ferramenta pronta que junte PDCA, SWOT e medição causal para uma mesa de renda fixa, mas três famílias de software resolvem partes do problema:
+
+**Plataformas de experimentação** (Eppo, que hoje faz parte da Datadog; Statsig; GrowthBook; Confidence, do Spotify). São feitas para testes A/B em produto digital, mas a disciplina é a mesma. Trouxemos delas:
+- métrica principal declarada antes, com métricas secundárias e de proteção no mesmo scorecard;
+- cálculo de poder e de efeito mínimo detectável antes de começar;
+- verificações automáticas de saúde da leitura;
+- painel do programa com impacto somado e taxa de acerto, e uma base pesquisável de aprendizados.
+
+Ficaram para depois: redução de variância com dados do período anterior (CUPED) e testes sequenciais, que permitem olhar o resultado durante o teste sem inflar falsos positivos.
+
+**Software de melhoria contínua** (KaiNexus e similares). Organizam o ciclo PDCA, captam ideias e registram o impacto financeiro de cada melhoria. Trouxemos o quadro PDCA com portões entre etapas, o registro do que foi executado e a ligação entre melhoria e resultado. A diferença: aqui o impacto é medido contra um controle, não declarado por quem fez a melhoria.
+
+**Execução de estratégia e OKR** (Cascade, Quantive, WorkBoard). Ligam objetivos, metas e as iniciativas que os entregam, com métricas vindas de fontes de dados. Trouxemos as metas mensais ligadas às bases e a visão de quanto do resultado veio de iniciativas.
+
+**Painéis de gestão de patrimônio** (Salesforce Financial Services Cloud, Tableau, FactSet). Acompanham custódia, captação líquida e clientes ativos por segmento e assessor, e separam crescimento por captação de crescimento por mercado. Trouxemos a ponte da custódia e as métricas de captação e clientes como alvos de iniciativa.
+
+### Referências
+
+- Eppo e Datadog Experiments: https://www.datadoghq.com/blog/how-we-built-datadog-experiments
+- Statsig, métricas principais e secundárias: https://docs.statsig.com/en/experiment-options
+- Statsig, análise de poder: https://docs.statsig.com/en/experiments/power-analysis
+- Statsig, métricas de proteção: https://statsig.com/blog/what-are-guardrail-metrics-in-ab-tests
+- GrowthBook, painel do programa e aprendizados: https://docs.growthbook.io/insights
+- Confidence (Spotify) comparado ao Eppo: https://confidence.spotify.com/comparisons/confidence-vs-eppo
+- KaiNexus, software de PDSA/PDCA: https://www.kainexus.com/improvement-disciplines/lean/pdsa/pdsa-software
+- KaiNexus, medição de impacto: https://www.kainexus.com/why-kainexus/benefits/impact
+- Cascade, OKRs ligados a iniciativas e métricas: https://www.cascade.app/solutions/okr-management-software
+- NetSuite, KPIs de gestão de patrimônio: https://www.netsuite.com/portal/resource/articles/financial-management/wealth-management-kpis.shtml

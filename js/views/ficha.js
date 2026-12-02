@@ -1,13 +1,22 @@
 /* Ficha da iniciativa: Plan, Do, Check e Act em uma página */
 (function (A) {
   'use strict';
-  const U = A.util, C = A.comp;
+  const U = A.util, C = A.comp, I = A.impacto;
+  let grafico = { id: null, metrica: null };
+  let sugestoes = [];
 
-  function blocoPlan(ini, gate) {
+  const fmtMinimo = (ini) => {
+    if (ini.efeitoMinimo == null) return 'Não definido';
+    return A.metricas.get(ini.kpi).tipo === 'saldo' ? `${U.pct(ini.efeitoMinimo, 0)} da custódia na janela` : U.pct(ini.efeitoMinimo, 0);
+  };
+
+  function blocoPlan(ini, gate, todas) {
+    const p = I.poder(ini);
+    sugestoes = ini.etapa === 'plan' ? I.sugerirControle(ini, todas) : [];
     const acao = ini.etapa === 'plan'
       ? `<div class="acoes">
           <button class="botao" data-acao="avancar" data-para="do" ${gate.ok ? '' : 'disabled aria-describedby="gate-aviso"'}>Começar execução</button>
-          ${gate.ok ? '' : '<p id="gate-aviso" class="aviso">Complete os itens pendentes para liberar a execução.</p>'}
+          ${gate.ok ? '' : '<p id="gate-aviso" class="aviso">Complete os itens obrigatórios para liberar a execução.</p>'}
         </div>` : '';
     return `<section class="etapa-bloco" id="plan">
       <h2>Plan</h2>
@@ -18,10 +27,23 @@
             <div class="recorte controle"><span class="rotulo">Grupo de controle</span><p>${C.escopo(ini.controle)}</p></div>
           </div>
           <p class="explica">O controle deve sofrer o mesmo mercado que o escopo, mas não receber a ação. A diferença entre os dois é o efeito da iniciativa.</p>
+          ${p ? `<div class="poder">
+            <span class="rotulo">Poder da leitura em ${U.esc(A.metricas.get(ini.kpi).nome.toLowerCase())}</span>
+            <p>Com <b>${p.semanas} semanas</b>, a menor variação que a leitura consegue separar do ruído é <b>${U.esc(I.fmtMde(p))}</b>${ini.efeitoMinimo ? (p.suficiente ? ', abaixo do efeito mínimo.' : `, acima do efeito mínimo de ${U.esc(fmtMinimo(ini))}. ${p.necessarias ? `Seriam necessárias ${p.necessarias} semanas, ou um recorte maior.` : 'Nem 52 semanas bastariam: amplie o escopo ou o controle.'}`) : '.'}</p>
+            <p class="explica">Calculado com até 26 semanas de histórico do escopo e do controle, para 80% de chance de detectar o efeito com 95% de confiança. Correlação histórica entre os dois: ${U.num(p.corr, 2)}.</p>
+          </div>` : ''}
+          ${sugestoes.length ? `<div class="sugestoes">
+            <span class="rotulo">Controles sugeridos pelo histórico</span>
+            <p class="explica topo0">Recortes com o mesmo produto em outro segmento, canal ou prazo, ordenados pelo menor efeito detectável. Trocar o produto não entra: no mesmo público, outro produto costuma ser substituto.</p>
+            <ol>${sugestoes.map((s, i) => `<li><span><b>${U.esc(s.descricao)}</b><small>MDE ${U.esc(I.fmtMde(s.poder))}, ${U.num(s.n, 0)} boletas por semana</small></span>
+              <button class="botao secundario pequeno" data-acao="usar-controle" data-indice="${i}">Usar</button></li>`).join('')}</ol>
+          </div>` : ''}
         </div>
         <div>
           <span class="rotulo">Checklist para executar</span>
           ${C.gate(gate)}
+          <span class="rotulo espaco">Métricas de proteção</span>
+          ${(ini.guardrails || []).length ? `<ul class="protecoes">${ini.guardrails.map((g) => `<li><b>${U.esc(A.metricas.get(g.metrica).nome)}</b> ${A.metricas.get(g.metrica).tipo === 'saldo' ? 'não pode piorar' : `não pode cair mais de ${U.pct(g.queda, 0, false)}`}</li>`).join('')}</ul>` : '<p class="vazio">Nenhuma definida.</p>'}
           ${acao}
         </div>
       </div>
@@ -43,43 +65,88 @@
     </section>`;
   }
 
-  function blocoCheck(ini, r, dec) {
+  function scorecardHTML(linhas) {
+    const ok = linhas.filter((l) => l.r.status === 'ok');
+    const escala = Math.min(1, Math.max(0.1, ...ok.flatMap((l) => [Math.abs(l.r.ic[0]), Math.abs(l.r.ic[1])]))) * 1.05;
+    const papel = { principal: 'Principal', protecao: 'Proteção', monitorada: 'Monitorada' };
+    return `<div class="rolagem-leve"><table class="tabela scorecard">
+      <caption>Todas as métricas do recorte, contra o controle</caption>
+      <thead><tr><th>Métrica</th><th>Papel</th><th class="n">Efeito</th><th>Intervalo de 95%</th><th class="n">Equivale a</th><th>Situação</th></tr></thead>
+      <tbody>${linhas.map((l) => {
+        const g = l.guardrail ? I.guardrails({ ...grafico.ini, guardrails: [l.guardrail] })[0] : null;
+        return `<tr class="papel-${l.papel}">
+          <th scope="row">${U.esc(l.metrica.nome)}</th>
+          <td>${papel[l.papel]}${g ? `<small>${l.metrica.tipo === 'saldo' ? 'não pode piorar' : `limite −${U.pct(g.queda, 0, false)}`}</small>` : ''}</td>
+          <td class="n ${l.r.efeito >= 0 ? 'ganho' : 'perda'}">${l.r.status === 'ok' ? U.esc(I.formatarEfeito(l.r)) : '—'}</td>
+          <td>${C.intervalo(l.r, escala, g ? g.queda : null)}</td>
+          <td class="n">${l.r.status === 'ok' ? U.esc(I.formatarIncremental(l.r)) : '—'}</td>
+          <td>${g ? C.guarda(g.status) : C.veredito(l.r)}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    <p class="explica">Ponto: efeito estimado. Barra: intervalo de 95%. Linha vertical: zero. Traço vermelho: limite da métrica de proteção.</p>`;
+  }
+
+  function blocoCheck(ini, r, dec, todas) {
     if (r.status !== 'ok') {
       return `<section class="etapa-bloco" id="check"><h2>Check</h2><p class="vazio">${U.esc(C.statusLeitura(r))}</p></section>`;
     }
-    const kpiOk = ini.kpi === 'receita' || !ini.kpi;
+    const met = A.metricas.get(r.metrica);
     const metaTxt = ini.efeitoMinimo != null
-      ? (r.atingiuMeta ? `Passou do efeito mínimo de ${U.pct(ini.efeitoMinimo, 0, false)}.` : `Não comprovou o efeito mínimo de ${U.pct(ini.efeitoMinimo, 0, false)}.`)
+      ? (r.atingiuMeta ? `Passou do efeito mínimo de ${fmtMinimo(ini)}.` : `Não comprovou o efeito mínimo de ${fmtMinimo(ini)}.`)
       : '';
+    const gs = I.guardrails(ini);
+    const rompidos = gs.filter((g) => g.status === 'violado');
+    const atual = grafico.id === ini.id && grafico.metrica ? grafico.metrica : r.metrica;
+    const rg = I.did(ini, atual);
+    const mg = A.metricas.get(atual);
     return `<section class="etapa-bloco" id="check">
       <h2>Check</h2>
-      ${r.parcial ? `<p class="aviso">Leitura parcial: a janela vai até ${U.data(ini.fim)} e os dados param em ${U.data(A.dados.DATA_BASE)}.</p>` : ''}
+      ${r.parcial ? `<p class="aviso">Leitura parcial: a janela vai até ${U.data(ini.fim)} e os dados param em ${U.data(A.dados.DATA_BASE)}. A estimativa aparece, mas o resultado só é declarado no fim da janela, para ninguém decidir com base numa espiada no meio do teste.</p>` : ''}
       <div class="resultado">
-        <p class="resultado-frase">A receita do escopo ficou <span class="marca">${U.pct(r.efeito)}</span> em relação ao que o controle indicava, o equivalente a <b>${U.brlCompacto(r.incremental)}</b> na janela.</p>
-        <p class="resultado-detalhe">${C.veredito(r)} <span>${C.pctIC(r)}</span> <span>${U.esc(metaTxt)}</span></p>
-        ${kpiOk ? '' : `<p class="aviso">O KPI desta iniciativa é ${U.esc(A.dados.KPIS[ini.kpi])}; o MVP mede receita.</p>`}
+        <p class="resultado-frase">Efeito em ${U.esc(met.nome.toLowerCase())}: <span class="marca">${U.esc(I.formatarEfeito(r))}</span> em relação ao que o controle indicava, o equivalente a <b>${U.esc(I.formatarIncremental(r))}</b> ${met.tipo === 'fluxo' || met.tipo === 'saldo' ? 'na janela' : 'em média por semana'}.</p>
+        <p class="resultado-detalhe">${C.veredito(r)} <span>${C.pctIC(r)}</span> <span>${U.esc(metaTxt)}</span>
+          ${rompidos.length ? `<span class="perda">Proteção rompida: ${U.esc(rompidos.map((g) => A.metricas.get(g.metrica).nome).join(', '))}.</span>` : gs.length ? '<span>Métricas de proteção dentro do limite.</span>' : ''}</p>
+      </div>
+
+      <div class="painel-bloco">
+        <div class="bloco-topo"><h3>Scorecard</h3></div>
+        ${scorecardHTML(I.scorecard(ini))}
+      </div>
+
+      <div class="duas-colunas estreito">
+        <div class="painel-bloco">
+          <div class="bloco-topo"><h3>Saúde da leitura</h3></div>
+          ${C.saude(I.saude(ini, todas))}
+        </div>
+        <div class="painel-bloco">
+          <div class="bloco-topo"><h3>Como ler</h3></div>
+          <p class="explica topo0">O efeito compara a variação do escopo com a do controle no mesmo período. Se o mercado inteiro subiu, o controle desconta. O intervalo sai de um bootstrap das semanas: quando ele cruza o zero, o resultado não se distingue do ruído.</p>
+          <p class="explica">Captação líquida é medida em % da custódia do recorte antes do início, somada na janela, porque pode ser negativa.</p>
+        </div>
       </div>
 
       <div class="painel-bloco">
         <div class="bloco-topo">
-          <h3>Tratado contra controle</h3>
-          <p class="legenda"><span class="leg-linha"></span>Escopo <span class="leg-linha tracejada"></span>Controle <span class="leg-faixa"></span>Janela da iniciativa</p>
+          <h3>Escopo contra controle</h3>
+          ${C.abas('grafico', A.metricas.LISTA.map((m) => [m.id, m.curto]), atual, 'Métrica do gráfico')}
         </div>
-        <p class="explica">Receita semanal em índice (média das ${r.semPre} semanas antes do início = 100).</p>
+        <p class="legenda"><span class="leg-linha"></span>Escopo <span class="leg-linha tracejada"></span>Controle <span class="leg-faixa"></span>Janela da iniciativa</p>
+        <p class="explica">${mg.tipo === 'saldo' ? `${U.esc(mg.nome)} semanal em % da custódia do recorte antes do início.` : `${U.esc(mg.nome)} semanal em índice (média das ${rg.semPre} semanas antes do início = 100).`}</p>
         <div id="g-did" class="area-grafico"></div>
-        <div class="rolagem-leve"><table class="tabela compacta">
-          <caption class="sr">Receita média semanal antes e depois do início</caption>
+        ${rg.status === 'ok' && mg.tipo !== 'saldo' ? `<div class="rolagem-leve"><table class="tabela compacta">
+          <caption class="sr">Média semanal antes e depois do início</caption>
           <thead><tr><th></th><th>Antes</th><th>Depois</th><th>Variação</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Escopo</th><td>${U.brl(r.medias.mT0)}</td><td>${U.brl(r.medias.mT1)}</td><td class="${r.variacaoTratado >= 0 ? 'ganho' : 'perda'}">${U.pct(r.variacaoTratado)}</td></tr>
-            <tr><th scope="row">Controle</th><td>${U.brl(r.medias.mC0)}</td><td>${U.brl(r.medias.mC1)}</td><td class="${r.variacaoControle >= 0 ? 'ganho' : 'perda'}">${U.pct(r.variacaoControle)}</td></tr>
+            <tr><th scope="row">Escopo</th><td>${U.esc(mg.formato(rg.medias.mT0))}</td><td>${U.esc(mg.formato(rg.medias.mT1))}</td><td class="${rg.variacaoTratado >= 0 ? 'ganho' : 'perda'}">${U.pct(rg.variacaoTratado)}</td></tr>
+            <tr><th scope="row">Controle</th><td>${U.esc(mg.formato(rg.medias.mC0))}</td><td>${U.esc(mg.formato(rg.medias.mC1))}</td><td class="${rg.variacaoControle >= 0 ? 'ganho' : 'perda'}">${U.pct(rg.variacaoControle)}</td></tr>
           </tbody>
-        </table></div>
+        </table></div>` : ''}
       </div>
 
       ${dec.status === 'ok' ? `<div class="painel-bloco">
-        <div class="bloco-topo"><h3>De onde veio a variação</h3></div>
-        <p class="explica">Perímetro: ${C.escopo(dec.perimetro)}, todos os produtos. Receita média semanal antes e depois, sem ajuste de mercado. Leia junto com o gráfico acima.</p>
+        <div class="bloco-topo"><h3>De onde veio a variação da receita</h3></div>
+        <p class="explica">Perímetro: ${C.escopo(dec.perimetro)}, todos os produtos. Receita média semanal antes e depois, sem ajuste de mercado. Leia junto com o scorecard.</p>
         <div class="duas-colunas estreito">
           <div id="g-cascata"></div>
           <div>
@@ -112,13 +179,14 @@
     if (ini.etapa !== 'check' && ini.etapa !== 'act') {
       return '<section class="etapa-bloco" id="act"><h2>Act</h2><p class="vazio">A decisão fica disponível depois da medição.</p></section>';
     }
-    const sugestao = r.status !== 'ok' ? '' : r.atingiuMeta ? 'escalar' : r.veredito === 'negativo' ? 'encerrar' : 'ajustar';
+    const rompida = I.guardrails(ini).some((g) => g.status === 'violado');
+    const sugestao = r.status !== 'ok' ? '' : r.veredito === 'negativo' ? 'encerrar' : rompida ? 'ajustar' : r.atingiuMeta ? 'escalar' : 'ajustar';
     return `<section class="etapa-bloco" id="act"><h2>Act</h2>
       <form class="form-decisao" data-acao="decidir">
         <fieldset>
           <legend>O que fazer com esta iniciativa?</legend>
           <div class="opcoes">${Object.entries(A.estado.DECISOES).map(([k, v]) => `
-            <label class="opcao"><input type="radio" name="tipo" value="${k}" ${k === sugestao ? 'checked' : ''} required> ${v}${k === sugestao ? ' <small>sugerido pela leitura</small>' : ''}</label>`).join('')}</div>
+            <label class="opcao"><input type="radio" name="tipo" value="${k}" ${k === sugestao ? 'checked' : ''} required> ${v}${k === sugestao ? ` <small>sugerido pela leitura${rompida && k === 'ajustar' ? ': há proteção rompida' : ''}</small>` : ''}</label>`).join('')}</div>
         </fieldset>
         <label for="decisao-texto">Justificativa e aprendizado</label>
         <textarea id="decisao-texto" name="texto" rows="3" required placeholder="O que a leitura mostrou e o que muda daqui para frente"></textarea>
@@ -133,10 +201,12 @@
       const todas = A.estado.iniciativas();
       const ini = todas.find((i) => i.id === id);
       if (!ini) return '<p class="vazio">Iniciativa não encontrada. <a href="#/iniciativas">Voltar para o quadro</a>.</p>';
+      if (grafico.id !== id) grafico = { id, metrica: null };
+      grafico.ini = ini;
       this.titulo = `${ini.id} ${ini.titulo}`;
-      const gate = A.impacto.gate(ini, todas);
-      const r = A.impacto.did(ini, A.dados.ops);
-      const dec = A.impacto.decompor(ini, A.dados.ops);
+      const gate = I.gate(ini, todas);
+      const r = I.did(ini);
+      const dec = I.decompor(ini);
       const origem = A.dados.swot.find((s) => s.id === ini.origem);
 
       return `
@@ -147,41 +217,45 @@
         <p class="hipotese">${U.esc(ini.hipotese || 'Hipótese ainda não escrita.')}</p>
         <dl class="fatos">
           <div><dt>Alavanca</dt><dd>${U.esc(A.dados.ALAVANCAS[ini.alavanca] || 'Não definida')}</dd></div>
-          <div><dt>KPI</dt><dd>${U.esc(A.dados.KPIS[ini.kpi] || 'Não definido')}</dd></div>
+          <div><dt>Métrica principal</dt><dd>${U.esc(A.metricas.get(ini.kpi).nome)}</dd></div>
           <div><dt>Janela</dt><dd>${ini.inicio && ini.fim ? U.janela(ini.inicio, ini.fim) : 'Não definida'}</dd></div>
-          <div><dt>Efeito mínimo</dt><dd>${ini.efeitoMinimo != null ? U.pct(ini.efeitoMinimo, 0) : 'Não definido'}</dd></div>
+          <div><dt>Efeito mínimo</dt><dd>${U.esc(fmtMinimo(ini))}</dd></div>
           <div><dt>Responsável</dt><dd>${U.esc(ini.responsavel || 'Não definido')}</dd></div>
           <div><dt>Origem no SWOT</dt><dd>${origem ? `<a href="#/swot">${origem.id}</a> ${U.esc(origem.texto)}` : 'Nenhuma'}</dd></div>
         </dl>
       </header>
       ${C.stepper(ini.etapa)}
-      ${blocoPlan(ini, gate)}
+      ${blocoPlan(ini, gate, todas)}
       ${blocoDo(ini)}
-      ${blocoCheck(ini, r, dec)}
+      ${blocoCheck(ini, r, dec, todas)}
       ${blocoAct(ini, r)}`;
     },
 
     montar(raiz, { id }) {
       const ini = A.estado.iniciativa(id);
       if (!ini) return;
-      const r = A.impacto.did(ini, A.dados.ops);
+      const atual = grafico.metrica || ini.kpi || 'receita';
+      const r = I.did(ini, atual);
+      const met = A.metricas.get(atual);
       const g = raiz.querySelector('#g-did');
       if (g && r.status === 'ok') {
         A.graficos.linhas(g, {
-          rotulo: 'Índice de receita semanal do escopo e do controle',
+          rotulo: `${met.nome}: escopo e controle`,
           series: [
             { nome: 'Escopo', cor: 'var(--tinta)', espessura: 2.2, pontos: r.serie.map((s) => ({ x: s.x, y: s.tratado })) },
             { nome: 'Controle', cor: 'var(--controle)', tracejado: '5 4', pontos: r.serie.map((s) => ({ x: s.x, y: s.controle })) },
           ],
           faixas: [{ de: ini.inicio, ate: r.posFim, rotulo: ini.id }],
-          referencia: 100,
-          yMin: 0,
-          formatoY: (v) => U.num(v),
-          margemEsq: 44,
+          referencia: met.tipo === 'saldo' ? 0 : 100,
+          yMin: met.tipo === 'saldo' ? null : 0,
+          formatoY: (v) => (met.tipo === 'saldo' ? `${U.num(v, 1)}%` : U.num(v)),
+          margemEsq: 48,
           altura: 250,
         });
+      } else if (g) {
+        g.innerHTML = `<p class="vazio">${U.esc(C.statusLeitura(r))}</p>`;
       }
-      const dec = A.impacto.decompor(ini, A.dados.ops);
+      const dec = I.decompor(ini);
       const gc = raiz.querySelector('#g-cascata');
       if (gc && dec.status === 'ok') {
         A.graficos.cascata(gc, [
@@ -194,6 +268,8 @@
       }
 
       raiz.addEventListener('click', (ev) => {
+        const aba = ev.target.closest('[data-aba="grafico"]');
+        if (aba) { grafico.metrica = aba.dataset.valor; A.app.renderizar(); return; }
         const b = ev.target.closest('[data-acao]');
         if (!b || b.tagName === 'FORM') return;
         if (b.dataset.acao === 'avancar') {
@@ -203,6 +279,10 @@
         if (b.dataset.acao === 'reabrir') {
           A.estado.alterar(id, { decisao: null, etapa: 'check' });
           A.app.renderizar('Decisão reaberta');
+        }
+        if (b.dataset.acao === 'usar-controle') {
+          const s = sugestoes[+b.dataset.indice];
+          if (s) { A.estado.alterar(id, { controle: s.controle }); A.app.renderizar('Grupo de controle atualizado'); }
         }
       });
       raiz.addEventListener('submit', (ev) => {

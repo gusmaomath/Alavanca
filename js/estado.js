@@ -13,6 +13,7 @@
     }
     memoria.alteracoes = memoria.alteracoes || {};
     memoria.criadas = memoria.criadas || [];
+    memoria.metas = memoria.metas || {};
     return memoria;
   }
 
@@ -75,14 +76,27 @@
       this.alterar(id, { execucao });
     },
 
+    meta(kpi, ym) {
+      const s = ler();
+      const v = s.metas[kpi]?.[ym];
+      return v != null ? v : A.dados.metas[kpi]?.[ym];
+    },
+
+    definirMeta(kpi, ym, valor) {
+      const s = ler();
+      s.metas[kpi] = s.metas[kpi] || {};
+      if (valor == null) delete s.metas[kpi][ym]; else s.metas[kpi][ym] = valor;
+      gravar();
+    },
+
     restaurar() {
-      memoria = { alteracoes: {}, criadas: [] };
+      memoria = { alteracoes: {}, criadas: [], metas: {} };
       gravar();
     },
 
     temAlteracoes() {
       const s = ler();
-      return s.criadas.length > 0 || Object.keys(s.alteracoes).length > 0;
+      return s.criadas.length > 0 || Object.keys(s.alteracoes).length > 0 || Object.values(s.metas).some((m) => Object.keys(m).length);
     },
   };
 })(window.Alavanca);

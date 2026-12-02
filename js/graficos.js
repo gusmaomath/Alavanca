@@ -125,13 +125,21 @@
     svg.addEventListener('mouseleave', () => { dica.hidden = true; cursor.setAttribute('visibility', 'hidden'); });
   }
 
-  /* barras de receita mensal com a meta como traço */
-  function barrasMeta(el, meses) {
-    const max = Math.max(...meses.map((m) => Math.max(m.receita, m.meta))) * 1.08;
+  /* barras mensais com a meta como traço (meses = [{ ym, valor, meta }]) */
+  function barrasMeta(el, meses, formato = U.brlCompacto) {
+    meses = meses.map((m) => ({ ...m, receita: m.valor ?? m.receita }));
+    const min = Math.min(0, ...meses.map((m) => Math.min(m.receita, m.meta)));
+    if (min < 0) return barrasSaldo(el, meses, formato);
+    const topo = Math.max(...meses.map((m) => Math.max(m.receita, m.meta)));
+    const piso = Math.min(...meses.map((m) => Math.min(m.receita, m.meta)));
+    /* estoques variam pouco mês a mês: o eixo começa perto do menor valor (avisado abaixo) */
+    const base = (topo - piso) / topo < 0.3 ? Math.max(0, piso - (topo - piso) * 0.8) : 0;
+    const max = topo + (topo - base) * 0.08;
+    const alt = (v) => ((v - base) / (max - base)) * 100;
     el.innerHTML = `<div class="barras">${meses.map((m) => {
-      const h = (m.receita / max) * 100, hm = (m.meta / max) * 100;
+      const h = alt(m.receita), hm = alt(m.meta);
       const bateu = m.receita >= m.meta;
-      const rotulo = `${U.nomeMes(m.ym)}: ${U.brlCompacto(m.receita)} realizados, meta ${U.brlCompacto(m.meta)}`;
+      const rotulo = `${U.nomeMes(m.ym)}: ${formato(m.receita)} realizado, meta ${formato(m.meta)}`;
       return `<div class="barra${m.parcial ? ' parcial' : ''}" title="${U.esc(rotulo)}">
         <div class="barra-trilho">
           <div class="barra-valor ${bateu ? 'bateu' : ''}" style="height:${h}%"></div>
@@ -140,7 +148,68 @@
         <span class="barra-pct ${bateu ? 'ganho' : 'perda'}">${U.pct(m.receita / m.meta - 1, 0)}</span>
         <span class="barra-mes">${U.MESES[+m.ym.slice(5) - 1]}</span>
       </div>`;
-    }).join('')}</div>`;
+    }).join('')}</div>${base > 0 ? `<p class="explica">Eixo a partir de ${U.esc(formato(base))}, não de zero.</p>` : ''}`;
+  }
+
+  /* barras com valores negativos (ex.: captação líquida), meta como traço */
+  function barrasSaldo(el, meses, formato) {
+    const W = Math.max(320, el.clientWidth || 520), H = 230, m = { t: 14, b: 40 };
+    const vals = meses.flatMap((x) => [x.receita, x.meta]);
+    const hi = Math.max(0, ...vals) * 1.12, lo = Math.min(0, ...vals) * 1.12;
+    const sy = (v) => m.t + (1 - (v - lo) / (hi - lo || 1)) * (H - m.t - m.b);
+    const larg = W / meses.length;
+    const emMilhoes = vals.every((v) => Math.abs(v) >= 1e6 || v === 0);
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Valores mensais contra a meta">`;
+    s += `<line x1="0" x2="${W}" y1="${sy(0)}" y2="${sy(0)}" class="g-grade"/>`;
+    meses.forEach((x, i) => {
+      const cx = i * larg + larg * 0.2, w = larg * 0.6;
+      const y0 = sy(Math.max(0, x.receita)), y1 = sy(Math.min(0, x.receita));
+      const bateu = x.receita >= x.meta;
+      s += `<rect x="${cx}" y="${y0}" width="${w}" height="${Math.max(1.5, y1 - y0)}" class="${x.receita < 0 ? 'c-perda' : bateu ? 'c-total' : 'c-cinza'}" rx="2"><title>${U.esc(`${U.nomeMes(x.ym)}: ${formato(x.receita)}, meta ${formato(x.meta)}`)}</title></rect>`;
+      s += `<line x1="${cx - 4}" x2="${cx + w + 4}" y1="${sy(x.meta)}" y2="${sy(x.meta)}" class="g-meta"/>`;
+      s += `<text x="${cx + w / 2}" y="${H - 22}" text-anchor="middle" class="g-pct ${bateu ? 'ganho' : 'perda'}">${U.esc(emMilhoes ? U.num(x.receita / 1e6, 0) : formato(x.receita))}</text>`;
+      s += `<text x="${cx + w / 2}" y="${H - 6}" text-anchor="middle" class="g-eixo">${U.MESES[+x.ym.slice(5) - 1]}</text>`;
+    });
+    el.innerHTML = s + '</svg>' + (emMilhoes ? '<p class="explica">Valores em R$ milhões.</p>' : '');
+  }
+
+  /* minigráfico de tendência */
+  function sparkline(valores, opts = {}) {
+    const W = opts.largura || 120, H = opts.altura || 32;
+    const v = valores.filter((x) => isFinite(x));
+    if (v.length < 2) return '';
+    const lo = Math.min(...v), hi = Math.max(...v);
+    const sx = (i) => 2 + (i / (v.length - 1)) * (W - 4);
+    const sy = (x) => 3 + (1 - (x - lo) / (hi - lo || 1)) * (H - 6);
+    const d = v.map((x, i) => `${i ? 'L' : 'M'}${sx(i).toFixed(1)},${sy(x).toFixed(1)}`).join('');
+    const zero = lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${sy(0)}" y2="${sy(0)}" class="g-ref"/>` : '';
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" preserveAspectRatio="none" aria-hidden="true">${zero}<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="${sx(v.length - 1)}" cy="${sy(v[v.length - 1])}" r="2.6" fill="currentColor"/></svg>`;
+  }
+
+  /* ponte da custódia: captação líquida e rendimento por mês */
+  function ponte(el, meses) {
+    const W = Math.max(320, el.clientWidth || 640), H = 260, m = { t: 16, b: 30, l: 76, r: 8 };
+    const vals = meses.flatMap((x) => [x.captacao, x.rendimento, x.captacao + x.rendimento, 0]);
+    const ty = ticks(Math.min(...vals), Math.max(...vals), 4);
+    const hi = ty[ty.length - 1], lo = ty[0];
+    const sy = (v) => m.t + (1 - (v - lo) / (hi - lo || 1)) * (H - m.t - m.b);
+    const larg = (W - m.l - m.r) / meses.length;
+    let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Variação mensal da custódia: captação líquida e rendimento">`;
+    for (const v of ty) {
+      s += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(v)}" y2="${sy(v)}" class="g-grade"/>`;
+      s += `<text x="${m.l - 8}" y="${sy(v) + 4}" text-anchor="end" class="g-eixo">${U.esc(U.brlCompacto(v).replace('R$ ', ''))}</text>`;
+    }
+    s += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(0)}" y2="${sy(0)}" class="g-zero"/>`;
+    meses.forEach((x, i) => {
+      const cx = m.l + i * larg, w = larg * 0.32;
+      const barra = (v, x0, cls) => `<rect x="${x0}" y="${sy(Math.max(0, v))}" width="${w}" height="${Math.max(1.5, Math.abs(sy(v) - sy(0)))}" class="${cls}" rx="2"/>`;
+      s += `<g><title>${U.esc(`${U.nomeMes(x.ym)}: captação ${U.brlCompacto(x.captacao)}, rendimento ${U.brlCompacto(x.rendimento)}`)}</title>`;
+      s += barra(x.captacao, cx + larg * 0.16, x.captacao >= 0 ? 'c-ganho' : 'c-perda');
+      s += barra(x.rendimento, cx + larg * 0.16 + w + 2, 'c-cinza');
+      s += `<circle cx="${cx + larg * 0.16 + w + 1}" cy="${sy(x.captacao + x.rendimento)}" r="3.5" class="c-total"/></g>`;
+      s += `<text x="${cx + larg / 2}" y="${H - 10}" text-anchor="middle" class="g-eixo">${U.MESES[+x.ym.slice(5) - 1]}</text>`;
+    });
+    el.innerHTML = s + '</svg>';
   }
 
   /* cascata: receita antes → efeitos → receita depois */
@@ -179,5 +248,5 @@
     el.innerHTML = s + (lo > 0 ? `<p class="explica">Eixo a partir de ${U.esc(formato(lo))}, não de zero, para as variações ficarem visíveis.</p>` : '');
   }
 
-  A.graficos = { linhas, barrasMeta, cascata };
+  A.graficos = { linhas, barrasMeta, barrasSaldo, sparkline, ponte, cascata };
 })(window.Alavanca);

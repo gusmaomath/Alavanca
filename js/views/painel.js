@@ -1,29 +1,55 @@
-/* Painel: meta do mês, receita semanal com as janelas das iniciativas e últimas leituras */
+/* Painel: metas do mês, evolução semanal com as janelas das iniciativas e resultado do programa */
 (function (A) {
   'use strict';
   const U = A.util, C = A.comp;
+  const KPIS = ['receita', 'captacao', 'custodia', 'clientes'];
+  let metricaAtual = 'receita';
 
-  function resumo() {
-    const { ops, metas, DATA_BASE } = A.dados;
-    const mesAtual = U.mes(DATA_BASE);
-    const porMes = U.agrupar(ops, (o) => U.mes(o.data));
-    const meses = Object.keys(metas).filter((ym) => ym <= mesAtual).map((ym) => ({
-      ym, meta: metas[ym], receita: U.soma(porMes.get(ym) || [], (o) => o.receita), parcial: ym === mesAtual && false,
-    }));
-    const atual = meses[meses.length - 1];
-    const ytd = U.soma(meses, (m) => m.receita), ytdMeta = U.soma(meses, (m) => m.meta);
+  function meses() {
+    const fim = U.mes(A.dados.DATA_BASE);
+    return Object.keys(A.dados.metas.receita).filter((ym) => ym <= fim);
+  }
+
+  function serieMensal(id) {
+    return meses().map((ym) => ({ ym, valor: A.metricas.mensal(id, null, ym), meta: A.estado.meta(id, ym) }));
+  }
+
+  function programa() {
     const inis = A.estado.iniciativas();
-    const leituras = inis.map((i) => ({ ini: i, r: A.impacto.did(i, ops) }));
-    const incremental = U.soma(leituras.filter((l) => l.r.status === 'ok' && l.r.veredito === 'positivo'), (l) => l.r.incremental);
-    return { meses, atual, ytd, ytdMeta, inis, leituras, incremental };
+    const leituras = inis.map((ini) => ({ ini, r: A.impacto.did(ini) })).filter((l) => l.r.status === 'ok');
+    const finais = leituras.filter((l) => !l.r.parcial);
+    const ganhos = finais.filter((l) => l.r.veredito === 'positivo');
+    const impacto = (id) => U.soma(inis.map((i) => A.impacto.did(i, id)).filter((r) => r.status === 'ok' && r.veredito === 'positivo'), (r) => r.incremental);
+    return { inis, leituras, finais, ganhos, receita: impacto('receita'), captacao: impacto('captacao') };
+  }
+
+  function tile(id) {
+    const met = A.metricas.get(id);
+    const s = serieMensal(id);
+    const atual = s[s.length - 1];
+    const mes = U.MESES_LONGOS[+atual.ym.slice(5) - 1];
+    const rotulo = { receita: `Receita em ${mes}`, captacao: `Captação líquida em ${mes}`, custodia: `Custódia no fim de ${mes}`, clientes: `Clientes ativos no fim de ${mes}` }[id];
+    const bateu = atual.valor >= atual.meta;
+    const desvio = met.tipo === 'saldo'
+      ? `${atual.valor - atual.meta >= 0 ? '+' : ''}${met.formato(atual.valor - atual.meta)} vs meta`
+      : `${U.pct(atual.valor / atual.meta - 1)} vs meta`;
+    return `<a class="kpi" href="#/${id === 'receita' || id === 'captacao' ? 'metas' : 'custodia'}">
+      <span class="rotulo">${U.esc(rotulo)}</span>
+      <strong class="numero">${U.esc(met.formato(atual.valor))}</strong>
+      <span class="nota ${bateu ? 'ganho' : 'perda'}">${U.esc(desvio)} de ${U.esc(met.formato(atual.meta))}</span>
+      <span class="kpi-spark ${bateu ? 'ganho' : 'perda'}">${A.graficos.sparkline(s.map((x) => x.valor))}</span>
+    </a>`;
   }
 
   A.views.painel = {
     titulo: 'Painel',
     render() {
-      const r = resumo();
-      const porEtapa = A.estado.ETAPAS.map((e) => ({ ...e, n: r.inis.filter((i) => i.etapa === e.id).length }));
-      const lidas = r.leituras.filter((l) => l.r.status === 'ok').sort((a, b) => (b.ini.inicio > a.ini.inicio ? 1 : -1));
+      const p = programa();
+      const met = A.metricas.get(metricaAtual);
+      const acerto = p.finais.length ? p.ganhos.length / p.finais.length : 0;
+      const recentes = p.leituras.slice().sort((a, b) => (b.ini.inicio > a.ini.inicio ? 1 : -1)).slice(0, 5);
+      const barras = p.inis.map((i) => ({ ini: i, r: A.impacto.did(i, 'receita') })).filter((x) => x.r.status === 'ok');
+      const maxInc = Math.max(1, ...barras.map((b) => Math.abs(b.r.incremental)));
 
       return `
       <header class="cabecalho">
@@ -34,55 +60,49 @@
         <a class="botao" href="#/nova">Nova iniciativa</a>
       </header>
 
-      <section class="faixa-numeros" aria-label="Resumo">
-        <div>
-          <span class="rotulo">Receita em ${U.MESES_LONGOS[+r.atual.ym.slice(5) - 1]}</span>
-          <strong class="numero">${U.brlCompacto(r.atual.receita)}</strong>
-          <span class="nota ${r.atual.receita >= r.atual.meta ? 'ganho' : 'perda'}">${U.pct(r.atual.receita / r.atual.meta - 1)} vs meta de ${U.brlCompacto(r.atual.meta)}</span>
-        </div>
-        <div>
-          <span class="rotulo">Acumulado de 2026</span>
-          <strong class="numero">${U.brlCompacto(r.ytd)}</strong>
-          <span class="nota ${r.ytd >= r.ytdMeta ? 'ganho' : 'perda'}">${U.pct(r.ytd / r.ytdMeta - 1)} vs meta acumulada</span>
-        </div>
-        <div>
-          <span class="rotulo">Receita incremental medida</span>
-          <strong class="numero"><span class="marca">${U.brlCompacto(r.incremental)}</span></strong>
-          <span class="nota">Soma das iniciativas com efeito positivo contra o controle</span>
-        </div>
-        <div>
-          <span class="rotulo">Iniciativas por etapa</span>
-          <div class="mini-etapas">${porEtapa.map((e) => `<a href="#/iniciativas" class="mini-etapa"><b>${e.n}</b>${C.etapa(e.id)}</a>`).join('')}</div>
-        </div>
-      </section>
+      <section class="faixa-numeros" aria-label="Metas do mês">${KPIS.map(tile).join('')}</section>
 
       <section class="painel-bloco">
         <div class="bloco-topo">
-          <h2>Receita semanal e janelas das iniciativas</h2>
-          <p class="legenda"><span class="leg-faixa"></span>Período em que cada iniciativa esteve ativa</p>
+          <h2>${U.esc(met.nome)} por semana</h2>
+          ${C.abas('metrica', KPIS.map((k) => [k, A.metricas.get(k).curto]), metricaAtual, 'Métrica do gráfico')}
         </div>
-        <div id="g-receita" class="area-grafico"></div>
+        <p class="legenda"><span class="leg-faixa"></span>Período em que cada iniciativa esteve ativa</p>
+        <div id="g-semanal" class="area-grafico"></div>
       </section>
 
       <div class="duas-colunas">
         <section class="painel-bloco">
           <div class="bloco-topo">
-            <h2>Receita mensal contra a meta</h2>
-            <p class="legenda"><span class="leg-meta"></span>Meta do mês</p>
+            <h2>${U.esc(met.curto)} mês a mês contra a meta</h2>
+            <a class="botao-link" href="#/metas">Editar metas</a>
           </div>
+          <p class="legenda"><span class="leg-meta"></span>Meta do mês</p>
           <div id="g-meses"></div>
         </section>
 
         <section class="painel-bloco">
-          <div class="bloco-topo"><h2>Leituras mais recentes</h2></div>
+          <div class="bloco-topo"><h2>Programa de iniciativas</h2><a class="botao-link" href="#/aprendizados">Ver aprendizados</a></div>
+          <div class="programa">
+            <div><span class="rotulo">Receita incremental medida</span><strong class="numero"><span class="marca">${U.brlCompacto(p.receita)}</span></strong></div>
+            <div><span class="rotulo">Captação incremental medida</span><strong class="numero">${U.brlCompacto(p.captacao)}</strong></div>
+            <div><span class="rotulo">Taxa de acerto</span><strong class="numero">${U.pct(acerto, 0, false)}</strong><span class="nota">${p.ganhos.length} de ${p.finais.length} leituras finais positivas</span></div>
+          </div>
+          <h3 class="sub-bloco">Efeito em receita por iniciativa</h3>
+          <ul class="barras-h">
+            ${barras.map(({ ini, r }) => `<li><a href="#/iniciativa/${ini.id}">
+              <span class="bh-id">${ini.id}</span>
+              <span class="bh-trilho"><span class="bh-barra ${r.veredito === 'positivo' ? 'pos' : r.veredito === 'negativo' ? 'neg' : 'neutra'} ${r.incremental < 0 ? 'esq' : ''}" style="width:${(Math.abs(r.incremental) / maxInc) * 50}%"></span></span>
+              <span class="bh-valor">${U.esc(A.impacto.formatarIncremental(r))}</span></a></li>`).join('')}
+          </ul>
+          <p class="explica">Cinza: efeito que não se distingue do ruído. Só as barras verdes entram na soma.</p>
+          <h3 class="sub-bloco">Leituras recentes</h3>
           <ul class="leituras">
-            ${lidas.map(({ ini, r: d }) => `
+            ${recentes.map(({ ini, r }) => `
               <li><a href="#/iniciativa/${ini.id}">
                 <span class="leitura-id">${ini.id}</span>
-                <span class="leitura-titulo">${U.esc(ini.titulo)}</span>
-                <span class="leitura-dados">${C.veredito(d)}
-                  <b class="${d.efeito >= 0 ? 'ganho' : 'perda'}">${U.pct(d.efeito)}</b>
-                </span>
+                <span class="leitura-titulo">${U.esc(ini.titulo)}<small>${U.esc(A.metricas.get(r.metrica).nome)}</small></span>
+                <span class="leitura-dados">${C.veredito(r)}<b class="${r.efeito >= 0 ? 'ganho' : 'perda'}">${U.esc(A.impacto.formatarEfeito(r))}</b></span>
               </a></li>`).join('')}
           </ul>
         </section>
@@ -90,20 +110,27 @@
     },
 
     montar(raiz) {
-      const { ops } = A.dados;
-      const base = A.dados.DATA_BASE;
-      const ultimaCompleta = U.diasEntre(U.semana(base), base) < 4 ? U.addDias(U.semana(base), -1) : base;
-      const serie = A.impacto.semanal(ops, null, '2026-01-05', ultimaCompleta);
+      const met = A.metricas.get(metricaAtual);
+      const sem = A.metricas.semanas('2026-01-05', A.impacto.ultimaSemanaCompleta());
+      const valores = A.metricas.serie(metricaAtual, null, sem);
       const inis = A.estado.iniciativas().filter((i) => i.inicio <= A.dados.DATA_BASE);
-      A.graficos.linhas(raiz.querySelector('#g-receita'), {
-        rotulo: 'Receita semanal da mesa em 2026',
-        series: [{ nome: 'Receita', cor: 'var(--tinta)', pontos: serie.map((s) => ({ x: s.semana, y: s.receita })) }],
+      A.graficos.linhas(raiz.querySelector('#g-semanal'), {
+        rotulo: `${met.nome} semanal da mesa em 2026`,
+        series: [{ nome: met.curto, cor: 'var(--tinta)', pontos: sem.map((s, i) => ({ x: s, y: valores[i] })) }],
         faixas: inis.map((i) => ({ de: i.inicio, ate: i.fim, rotulo: i.id })),
-        formatoY: (v) => U.brlCompacto(v).replace('R$ ', ''),
-        formatoDica: U.brlCompacto,
+        referencia: met.tipo === 'saldo' ? 0 : null,
+        yMin: met.tipo === 'fluxo' ? 0 : null,
+        formatoY: (v) => met.formato(v).replace('R$ ', ''),
+        formatoDica: met.formato,
         altura: 280,
       });
-      A.graficos.barrasMeta(raiz.querySelector('#g-meses'), resumo().meses);
+      A.graficos.barrasMeta(raiz.querySelector('#g-meses'), serieMensal(metricaAtual), met.formato);
+      raiz.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-aba="metrica"]');
+        if (!b) return;
+        metricaAtual = b.dataset.valor;
+        A.app.renderizar();
+      });
     },
   };
 })(window.Alavanca);

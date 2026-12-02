@@ -9,6 +9,9 @@
     { padrao: /^\/iniciativas$/, view: 'iniciativas', menu: 'iniciativas' },
     { padrao: /^\/iniciativa\/(?<id>INI-\d+)$/, view: 'ficha', menu: 'iniciativas' },
     { padrao: /^\/nova$/, view: 'nova', menu: 'iniciativas' },
+    { padrao: /^\/custodia$/, view: 'custodia', menu: 'custodia' },
+    { padrao: /^\/metas$/, view: 'metas', menu: 'metas' },
+    { padrao: /^\/aprendizados$/, view: 'aprendizados', menu: 'aprendizados' },
     { padrao: /^\/swot$/, view: 'swot', menu: 'swot' },
     { padrao: /^\/fluxo$/, view: 'fluxo', menu: 'fluxo' },
   ];
@@ -64,6 +67,11 @@
   A.app = { renderizar, avisar };
 
   document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('conteudo').innerHTML = '<p class="carregando">Gerando a base fictícia de fluxo, custódia e clientes…</p>';
+    setTimeout(iniciar, 30);
+  });
+
+  function iniciar() {
     A.dados.carregar();
     window.addEventListener('hashchange', () => renderizar());
     let r, largura = window.innerWidth;
@@ -80,5 +88,5 @@
       renderizar('Demonstração restaurada');
     });
     renderizar();
-  });
+  }
 })(window.Alavanca);
