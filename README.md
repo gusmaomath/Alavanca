@@ -13,8 +13,8 @@ A pergunta que a plataforma responde: **a métrica mudou por causa da iniciativa
 Não precisa de build nem de dependências.
 
 ```bash
-git clone https://github.com/gusmaomath/alavanca.git
-cd alavanca
+git clone https://github.com/gusmaomath/Alavanca.git
+cd Alavanca
 python -m http.server 8000
 # abra http://localhost:8000
 ```
